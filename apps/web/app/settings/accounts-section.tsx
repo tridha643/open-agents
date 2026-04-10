@@ -16,6 +16,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import useSWR, { useSWRConfig } from "swr";
+import { McpConnectionsSection } from "./mcp-connections-section";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -194,26 +195,28 @@ function useGitHubReturnToast() {
 
 export function AccountsSectionSkeleton() {
   return (
-    <div className="rounded-lg border border-border/50 bg-muted/10">
-      <div className="border-b border-border/50 px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <GitHubIcon className="h-5 w-5" />
-          <span className="text-sm font-medium">GitHub</span>
-        </div>
-        <Skeleton className="mt-2 h-3.5 w-64" />
-      </div>
-      <div className="space-y-4 p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Skeleton className="h-9 w-9 rounded-full" />
-            <div className="space-y-1.5">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-3 w-32" />
-            </div>
+    <div className="space-y-6">
+      <div className="rounded-lg border border-border/50 bg-muted/10">
+        <div className="border-b border-border/50 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <GitHubIcon className="h-5 w-5" />
+            <span className="text-sm font-medium">GitHub</span>
           </div>
-          <Skeleton className="h-8 w-24 rounded-md" />
+          <Skeleton className="mt-2 h-3.5 w-64" />
         </div>
-        <Skeleton className="h-4 w-48" />
+        <div className="space-y-4 p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-9 w-9 rounded-full" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-3 w-32" />
+              </div>
+            </div>
+            <Skeleton className="h-8 w-24 rounded-md" />
+          </div>
+          <Skeleton className="h-4 w-48" />
+        </div>
       </div>
     </div>
   );
@@ -484,75 +487,81 @@ export function AccountsSection() {
     reconnectRequired && (!connectionData || !connectionData.user.login);
 
   return (
-    <div className="rounded-lg border border-border/50 bg-muted/10">
-      {/* Header */}
-      <div className="border-b border-border/50 px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <GitHubIcon className="h-5 w-5" />
-          <span className="text-sm font-medium">GitHub</span>
+    <div className="space-y-6">
+      <div className="rounded-lg border border-border/50 bg-muted/10">
+        {/* Header */}
+        <div className="border-b border-border/50 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <GitHubIcon className="h-5 w-5" />
+            <span className="text-sm font-medium">GitHub</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Connect GitHub to create commits, open pull requests, and manage
+            your repositories
+          </p>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Connect GitHub to create commits, open pull requests, and manage your
-          repositories
-        </p>
+
+        {/* Body */}
+        <div className="space-y-4 p-4">
+          {!hasGitHub ? (
+            <NotConnectedState connectionDisabled={isTrialUser} />
+          ) : (connectionLoading ||
+              connectionStatusLoading ||
+              !connectionData) &&
+            !connectionError ? (
+            <ConnectionLoadingSkeleton />
+          ) : showDisconnected ? (
+            <DisconnectedState
+              reconnectReason={reason}
+              onDisconnect={() => setDisconnectOpen(true)}
+              unlinking={unlinking}
+              connectionDisabled={isTrialUser}
+            />
+          ) : connectionError && !connectionData ? (
+            <ConnectionErrorState onRetry={handleRefresh} />
+          ) : connectionData ? (
+            <ConnectedState
+              data={connectionData}
+              reconnectRequired={requiresReconnect}
+              reconnectReason={reason}
+              onDisconnect={() => setDisconnectOpen(true)}
+              unlinking={unlinking}
+              connectionDisabled={isTrialUser}
+            />
+          ) : (
+            <NotConnectedState connectionDisabled={isTrialUser} />
+          )}
+        </div>
+
+        {/* Disconnect confirmation dialog */}
+        <Dialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>Disconnect GitHub?</DialogTitle>
+              <DialogDescription>
+                This will unlink your GitHub account and remove all app
+                installations. You can reconnect at any time.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline">Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  setDisconnectOpen(false);
+                  handleUnlink();
+                }}
+              >
+                Disconnect
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
 
-      {/* Body */}
-      <div className="space-y-4 p-4">
-        {!hasGitHub ? (
-          <NotConnectedState connectionDisabled={isTrialUser} />
-        ) : (connectionLoading || connectionStatusLoading || !connectionData) &&
-          !connectionError ? (
-          <ConnectionLoadingSkeleton />
-        ) : showDisconnected ? (
-          <DisconnectedState
-            reconnectReason={reason}
-            onDisconnect={() => setDisconnectOpen(true)}
-            unlinking={unlinking}
-            connectionDisabled={isTrialUser}
-          />
-        ) : connectionError && !connectionData ? (
-          <ConnectionErrorState onRetry={handleRefresh} />
-        ) : connectionData ? (
-          <ConnectedState
-            data={connectionData}
-            reconnectRequired={requiresReconnect}
-            reconnectReason={reason}
-            onDisconnect={() => setDisconnectOpen(true)}
-            unlinking={unlinking}
-            connectionDisabled={isTrialUser}
-          />
-        ) : (
-          <NotConnectedState connectionDisabled={isTrialUser} />
-        )}
-      </div>
-
-      {/* Disconnect confirmation dialog */}
-      <Dialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>Disconnect GitHub?</DialogTitle>
-            <DialogDescription>
-              This will unlink your GitHub account and remove all app
-              installations. You can reconnect at any time.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
-            </DialogClose>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setDisconnectOpen(false);
-                handleUnlink();
-              }}
-            >
-              Disconnect
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <McpConnectionsSection />
     </div>
   );
 }

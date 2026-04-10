@@ -11,6 +11,7 @@ import {
   getVercelProjectLinkByRepo,
   upsertVercelProjectLink,
 } from "@/lib/db/vercel-project-links";
+import { getUserMCPConnections } from "@/lib/db/mcp-connections";
 import { getUserPreferences } from "@/lib/db/user-preferences";
 import { sanitizeUserPreferencesForSession } from "@/lib/model-access";
 import {
@@ -362,15 +363,20 @@ export async function POST(req: Request) {
       }
     }
 
-    const [title, rawPreferences] = await Promise.all([
+    const [title, rawPreferences, mcpConnections] = await Promise.all([
       titlePromise,
       preferencesPromise,
+      getUserMCPConnections(session.user.id).catch(() => []),
     ]);
     const preferences = sanitizeUserPreferencesForSession(
       rawPreferences,
       session,
       req.url,
     );
+    const enabledMcpConnectionIds = mcpConnections
+      .filter((connection) => connection.enabledByDefault)
+      .filter((connection) => connection.status === "active")
+      .map((connection) => connection.id);
     const effectiveAutoCommitPush =
       autoCommitPush ?? preferences.autoCommitPush;
     const effectiveAutoCreatePr = autoCreatePr ?? preferences.autoCreatePr;
@@ -394,6 +400,7 @@ export async function POST(req: Request) {
           ? effectiveAutoCreatePr
           : false,
         globalSkillRefs: preferences.globalSkillRefs,
+        enabledMcpConnectionIds,
         sandboxState: { type: sandboxType },
         lifecycleState: "provisioning",
         lifecycleVersion: 0,
