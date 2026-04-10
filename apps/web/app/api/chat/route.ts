@@ -138,6 +138,8 @@ export async function POST(req: Request) {
     persistAssistantMessagesWithToolResults(chatId, messages),
   ]);
 
+  const enabledMcpIds = sessionRecord.enabledMcpConnectionIds;
+
   // Start the durable workflow
   const run = await start(runAgentWorkflow, [
     {
@@ -149,6 +151,8 @@ export async function POST(req: Request) {
       authSession: session ?? null,
       assistantId: generateId(),
       maxSteps: 500,
+      enabledMcpConnectionIds:
+        enabledMcpIds.length > 0 ? enabledMcpIds : undefined,
     },
   ]);
 

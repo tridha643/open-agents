@@ -74,6 +74,7 @@ type Options = {
   maxSteps?: number;
   autoCommitEnabled?: boolean;
   autoCreatePrEnabled?: boolean;
+  enabledMcpConnectionIds?: string[];
 };
 
 type ChatModelRuntime = {
@@ -726,7 +727,6 @@ export async function runAgentWorkflow(options: Options) {
       step++
     ) {
       let result: Awaited<ReturnType<typeof runAgentStep>>;
-
       try {
         result = await runAgentStep(
           modelMessages,
@@ -740,6 +740,8 @@ export async function runAgentWorkflow(options: Options) {
           modelId,
           agentOptions,
           step + 1,
+          options.userId,
+          options.enabledMcpConnectionIds,
         );
       } catch (error) {
         if (isStepTimingError(error)) {
@@ -1010,11 +1012,46 @@ const runAgentStep = async (
   modelId: string,
   agentOptions: OpenAgentCallOptions,
   stepNumber: number,
+  userId: string,
+  enabledMcpConnectionIds?: string[],
 ) => {
   "use step";
 
   const stepStartedAt = new Date();
   const { webAgent } = await import("@/app/config");
+
+  // Resolve MCP tools inside the workflow step (ToolSet objects contain Zod
+  // schemas with Symbols that can't be serialized across the workflow boundary).
+  let resolvedOptions = agentOptions;
+  let closeMcpClients: (() => Promise<void>) | undefined;
+  if (enabledMcpConnectionIds && enabledMcpConnectionIds.length > 0) {
+    try {
+      const { getEnabledMCPConnections } =
+        await import("@/lib/db/mcp-connections");
+      const { closeMCPClients, resolveMCPTools } =
+        await import("@/lib/mcp/client");
+      const connections = await getEnabledMCPConnections(
+        userId,
+        enabledMcpConnectionIds,
+      );
+      if (connections.length > 0) {
+        const mcpResult = await resolveMCPTools(connections);
+        closeMcpClients = () => closeMCPClients(mcpResult.clients);
+        if (Object.keys(mcpResult.tools).length > 0) {
+          resolvedOptions = {
+            ...agentOptions,
+            mcpTools: mcpResult.tools,
+            mcpConnectionDescriptions: mcpResult.connectionDescriptions,
+          };
+        }
+      }
+    } catch (error) {
+      console.error(
+        `Failed to resolve MCP tools in workflow step for session ${sessionId}:`,
+        error,
+      );
+    }
+  }
 
   const abortController = new AbortController();
   const stopMonitor = startStopMonitor(workflowRunId, abortController);
@@ -1042,7 +1079,7 @@ const runAgentStep = async (
 
     const result = await webAgent.stream({
       messages,
-      options: agentOptions,
+      options: resolvedOptions,
       abortSignal: abortController.signal,
     });
 
@@ -1261,7 +1298,10 @@ const runAgentStep = async (
     throw errorWithStepTiming;
   } finally {
     stopMonitor.stop();
-    await stopMonitor.done;
+    await Promise.all([
+      stopMonitor.done,
+      closeMcpClients?.() ?? Promise.resolve(),
+    ]);
   }
 };
 
