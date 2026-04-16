@@ -6,6 +6,7 @@ import {
   Paperclip,
   Plus,
   Plug,
+  Plus,
   Settings2,
 } from "lucide-react";
 import { McpProviderIcon } from "@/components/mcp-icons";
