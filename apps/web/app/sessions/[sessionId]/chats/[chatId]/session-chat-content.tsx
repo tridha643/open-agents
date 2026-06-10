@@ -4189,7 +4189,11 @@ export function SessionChatContent({
                                   }}
                                 />
                               </div>
-                            )}
+                            ) : chatInfo.modelId ? (
+                              <span className="max-w-28 truncate text-xs text-muted-foreground/60 sm:max-w-none">
+                                {selectedModelOption?.label ?? chatInfo.modelId}
+                              </span>
+                            ) : null}
                             <ContextUsageIndicator
                               inputTokens={tokenUsage.inputTokens}
                               conversationInputTokens={

@@ -52,10 +52,15 @@ function createRequest(url = "http://localhost/api/auth/info"): NextRequest {
 
 describe("GET /api/auth/info", () => {
   afterEach(() => {
-    Object.assign(process.env, { NODE_ENV: originalNodeEnv });
+    if (originalNodeEnv === undefined) {
+      Reflect.deleteProperty(process.env, "NODE_ENV");
+    } else {
+      Object.assign(process.env, { NODE_ENV: originalNodeEnv });
+    }
   });
 
   beforeEach(() => {
+    Object.assign(process.env, { NODE_ENV: "test" });
     session = {
       authProvider: "vercel",
       user: {

@@ -5,6 +5,7 @@ import {
   createMCPConnection,
 } from "@/lib/db/mcp-connections";
 import { encrypt } from "@/lib/crypto";
+import { getCatalogEntry } from "@/lib/mcp/catalog";
 import { validateMcpUrl, BLOCKED_HEADER_NAMES } from "@/lib/mcp/validate";
 
 export async function GET() {
@@ -57,6 +58,24 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const provider = body.provider ?? "custom";
+  const catalogEntry = getCatalogEntry(provider);
+  const transportType =
+    body.transportType ?? catalogEntry?.transportType ?? "http";
+  const authType = catalogEntry?.authType ?? body.authType;
+
+  if (
+    catalogEntry &&
+    (body.url !== catalogEntry.url ||
+      transportType !== catalogEntry.transportType ||
+      body.authType !== catalogEntry.authType)
+  ) {
+    return NextResponse.json(
+      { error: "Provider configuration does not match the catalog" },
+      { status: 400 },
+    );
+  }
+
   // Validate URL is HTTPS and safe (SSRF protection)
   const urlCheck = validateMcpUrl(body.url);
   if (!urlCheck.valid) {
@@ -77,11 +96,11 @@ export async function POST(req: NextRequest) {
 
   const connection = await createMCPConnection({
     userId: session.user.id,
-    provider: body.provider ?? "custom",
-    name: body.name,
-    url: body.url,
-    transportType: body.transportType ?? "http",
-    authType: body.authType,
+    provider,
+    name: catalogEntry?.name ?? body.name,
+    url: catalogEntry?.url ?? body.url,
+    transportType,
+    authType,
     accessToken: body.accessToken ? encrypt(body.accessToken) : null,
     customHeaders: body.customHeaders
       ? Object.fromEntries(
@@ -89,7 +108,7 @@ export async function POST(req: NextRequest) {
         )
       : null,
     status:
-      body.authType === "oauth"
+      authType === "oauth"
         ? "needs_auth"
         : body.accessToken
           ? "active"

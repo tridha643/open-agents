@@ -39,6 +39,18 @@ export function NotionIcon({ className = "size-5" }: { className?: string }) {
   );
 }
 
+export function ComposioIcon({ className = "size-5" }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-[4px] bg-[#111827] ${className}`}
+    >
+      <span className="font-semibold text-[0.58em] leading-none text-white">
+        C
+      </span>
+    </span>
+  );
+}
+
 /** Generic MCP icon for custom/unknown providers */
 export function McpGenericIcon({
   className = "size-5",
@@ -76,6 +88,8 @@ export function McpProviderIcon({
   className?: string;
 }) {
   switch (provider) {
+    case "composio":
+      return <ComposioIcon className={className} />;
     case "granola":
       return <GranolaIcon className={className} />;
     case "notion":

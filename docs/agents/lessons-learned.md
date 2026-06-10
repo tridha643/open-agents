@@ -30,6 +30,7 @@ Hard-won knowledge from building this codebase. When you make a mistake or disco
 - In this codebase's Next.js version, `revalidateTag` must be called with a second argument (for example `{ expire: 0 }`); single-argument calls fail typecheck.
 - For Workflow SDK discovery in Next.js, ensure workflow files live in scanned directories (for this app, `app/`), otherwise manifests can show steps but `0 workflows` and `start()` will not run durable workflows.
 - Server-side optimistic chat route lookup must allow realistic persistence latency (multi-second retry window), otherwise `/sessions/[sessionId]/chats/[chatId]` can redirect away before chat creation finishes.
+- Auth info route tests should set `NODE_ENV` explicitly; in development, `localhost` is intentionally treated as a managed-template trial deployment, so shell-level `NODE_ENV=development` can flip default localhost expectations.
 
 ## Sandbox Lifecycle
 

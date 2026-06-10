@@ -13,6 +13,7 @@ interface TestSessionRecord {
   prNumber?: number | null;
   autoCommitPushOverride?: boolean | null;
   autoCreatePrOverride?: boolean | null;
+  enabledMcpConnectionIds: string[];
   sandboxState: {
     type: "vercel";
   };
@@ -296,6 +297,7 @@ describe("/api/chat route", () => {
       prNumber: null,
       autoCommitPushOverride: null,
       autoCreatePrOverride: null,
+      enabledMcpConnectionIds: [],
       sandboxState: {
         type: "vercel",
       },

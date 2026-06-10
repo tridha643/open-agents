@@ -14,6 +14,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
+import { McpHeaderProviderDialog } from "./mcp-header-provider-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { MCP_CATALOG, type MCPCatalogEntry } from "@/lib/mcp/catalog";
 import { fetcher } from "@/lib/swr";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -73,23 +75,37 @@ interface MCPProvider {
   id: string;
   name: string;
   description: string;
+  url: string;
+  transportType: "http" | "sse";
+  authType: AuthType;
   icon: React.ReactNode;
+  credential?: {
+    type: "header";
+    headerName: string;
+    label: string;
+    placeholder: string;
+    helpText: string;
+  };
 }
 
-const PREDEFINED_PROVIDERS: MCPProvider[] = [
-  {
-    id: "notion",
-    name: "Notion",
-    description: "Pages, databases, and workspace search",
-    icon: <McpProviderIcon provider="notion" className="size-8" />,
-  },
-  {
-    id: "granola",
-    name: "Granola",
-    description: "Meeting notes and action items",
-    icon: <McpProviderIcon provider="granola" className="size-8" />,
-  },
-];
+const PREDEFINED_PROVIDER_IDS = ["notion", "granola", "composio"];
+
+function toPredefinedProvider(entry: MCPCatalogEntry): MCPProvider {
+  return {
+    id: entry.provider,
+    name: entry.name,
+    description: entry.description,
+    url: entry.url,
+    transportType: entry.transportType,
+    authType: entry.authType,
+    icon: <McpProviderIcon provider={entry.icon} className="size-8" />,
+    credential: entry.credential,
+  };
+}
+
+const PREDEFINED_PROVIDERS: MCPProvider[] = MCP_CATALOG.filter((entry) =>
+  PREDEFINED_PROVIDER_IDS.includes(entry.provider),
+).map(toPredefinedProvider);
 
 // ── Status dot ─────────────────────────────────────────────────────────────
 
@@ -664,6 +680,8 @@ export function McpConnectionsSection() {
   const [connectingProvider, setConnectingProvider] = useState<string | null>(
     null,
   );
+  const [credentialProvider, setCredentialProvider] =
+    useState<MCPProvider | null>(null);
   const [authorizingId, setAuthorizingId] = useState<string | null>(null);
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -721,8 +739,21 @@ export function McpConnectionsSection() {
     return data.authUrl;
   }
 
-  // Connect to a predefined provider via OAuth
+  // Connect to a predefined provider.
   async function handleConnectProvider(providerId: string) {
+    const provider = PREDEFINED_PROVIDERS.find(
+      (item) => item.id === providerId,
+    );
+    if (!provider) {
+      toast.error("Unknown MCP provider");
+      return;
+    }
+
+    if (provider.authType === "headers") {
+      setCredentialProvider(provider);
+      return;
+    }
+
     setConnectingProvider(providerId);
     try {
       const authUrl = await initiateOAuthConnection({ provider: providerId });
@@ -733,6 +764,89 @@ export function McpConnectionsSection() {
     } catch (error) {
       console.error("Failed to connect provider:", error);
       toast.error("Failed to initiate connection");
+    } finally {
+      setConnectingProvider(null);
+    }
+  }
+
+  async function handleSubmitProviderCredential(credentialValue: string) {
+    const provider = credentialProvider;
+    const credential = provider?.credential;
+    if (!provider || credential?.type !== "header") {
+      return;
+    }
+
+    setConnectingProvider(provider.id);
+    try {
+      const existingConnection = getProviderConnection(provider.id);
+      let connectionId = existingConnection?.id;
+      const customHeaders = {
+        [credential.headerName]: credentialValue,
+      };
+
+      if (connectionId) {
+        const res = await fetch(`/api/mcp/connections/${connectionId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ customHeaders }),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          toast.error(`Failed to update ${provider.name}`, {
+            description: body.error ?? "An unexpected error occurred.",
+          });
+          return;
+        }
+      } else {
+        const res = await fetch("/api/mcp/connections", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: provider.id,
+            name: provider.name,
+            url: provider.url,
+            transportType: provider.transportType,
+            authType: provider.authType,
+            customHeaders,
+          }),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          toast.error(`Failed to connect ${provider.name}`, {
+            description: body.error ?? "An unexpected error occurred.",
+          });
+          return;
+        }
+
+        const created = (await res.json()) as MCPConnectionSafe;
+        connectionId = created.id;
+      }
+
+      const testRes = await fetch(`/api/mcp/connections/${connectionId}/test`, {
+        method: "POST",
+      });
+      await mutateConnections();
+
+      if (!testRes.ok) {
+        const body = (await testRes.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        toast.error(`${provider.name} connection failed`, {
+          description:
+            body.error ?? "The MCP server did not accept the credential.",
+        });
+        return;
+      }
+
+      setCredentialProvider(null);
+      toast.success(`${provider.name} MCP connected`);
+    } catch (error) {
+      console.error("Failed to connect provider:", error);
+      toast.error(`Failed to connect ${provider.name}`);
     } finally {
       setConnectingProvider(null);
     }
@@ -996,6 +1110,25 @@ export function McpConnectionsSection() {
         onOpenChange={setAddDialogOpen}
         onSubmit={handleCreateCustom}
         submitting={submitting}
+      />
+      <McpHeaderProviderDialog
+        open={credentialProvider !== null}
+        providerName={credentialProvider?.name ?? "Provider"}
+        credentialLabel={credentialProvider?.credential?.label ?? "API key"}
+        credentialPlaceholder={
+          credentialProvider?.credential?.placeholder ?? "Enter API key"
+        }
+        helpText={credentialProvider?.credential?.helpText ?? ""}
+        submitting={
+          connectingProvider !== null &&
+          connectingProvider === credentialProvider?.id
+        }
+        onOpenChange={(open) => {
+          if (!open) {
+            setCredentialProvider(null);
+          }
+        }}
+        onSubmit={handleSubmitProviderCredential}
       />
     </div>
   );

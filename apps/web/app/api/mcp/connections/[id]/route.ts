@@ -6,6 +6,7 @@ import {
   deleteMCPConnection,
 } from "@/lib/db/mcp-connections";
 import { encrypt } from "@/lib/crypto";
+import { getCatalogEntry } from "@/lib/mcp/catalog";
 import { BLOCKED_HEADER_NAMES, validateMcpUrl } from "@/lib/mcp/validate";
 
 export async function PATCH(
@@ -35,6 +36,21 @@ export async function PATCH(
   };
 
   const update: Record<string, unknown> = {};
+  const catalogEntry = getCatalogEntry(connection.provider);
+  const nextUrl = body.url ?? connection.url;
+  const nextTransportType = body.transportType ?? connection.transportType;
+  if (
+    catalogEntry &&
+    (nextUrl !== catalogEntry.url ||
+      nextTransportType !== catalogEntry.transportType ||
+      connection.authType !== catalogEntry.authType)
+  ) {
+    return NextResponse.json(
+      { error: "Provider configuration does not match the catalog" },
+      { status: 400 },
+    );
+  }
+
   if (body.name !== undefined) update.name = body.name;
   if (body.url !== undefined) {
     const urlCheck = validateMcpUrl(body.url);

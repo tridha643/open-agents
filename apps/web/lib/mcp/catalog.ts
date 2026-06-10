@@ -8,6 +8,13 @@ export interface MCPCatalogEntry {
   transportType: "http" | "sse";
   icon: string;
   authType: MCPAuthType;
+  credential?: {
+    type: "header";
+    headerName: string;
+    label: string;
+    placeholder: string;
+    helpText: string;
+  };
 }
 
 export const MCP_CATALOG: MCPCatalogEntry[] = [
@@ -28,6 +35,23 @@ export const MCP_CATALOG: MCPCatalogEntry[] = [
     transportType: "http",
     icon: "granola",
     authType: "oauth",
+  },
+  {
+    provider: "composio",
+    name: "Composio",
+    description: "Use your connected Composio apps and tools",
+    url: "https://connect.composio.dev/mcp",
+    transportType: "http",
+    icon: "composio",
+    authType: "headers",
+    credential: {
+      type: "header",
+      headerName: "x-consumer-api-key",
+      label: "Composio consumer API key",
+      placeholder: "ck_...",
+      helpText:
+        "Use the ck_ consumer API key from your Composio account settings.",
+    },
   },
 ];
 

@@ -138,7 +138,7 @@ export async function POST(req: Request) {
     persistAssistantMessagesWithToolResults(chatId, messages),
   ]);
 
-  const enabledMcpIds = sessionRecord.enabledMcpConnectionIds;
+  const enabledMcpIds = sessionRecord.enabledMcpConnectionIds ?? [];
 
   // Start the durable workflow
   const run = await start(runAgentWorkflow, [
